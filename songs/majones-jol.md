@@ -31,7 +31,7 @@ Já, belgurinn góði blæs soldið út,
 það sést ekki lengur í stúf.  
 
 Það er krúttlegt og kósí um jólin  
-og kærustu pörin á sveim  
+og kærustupörin á sveim  
 út í mjöllinni, í skautahöllinni,  
 í vetrarklæddum majonesheim.  
 
