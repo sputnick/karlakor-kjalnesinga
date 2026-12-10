@@ -93,7 +93,7 @@ body>*:not(#pdoc){display:none!important}
 }
 </style></head><body>
 <div id=bar><button id=songsbtn class=songs onclick='toggle()'>☰ Songs</button><button class=so onclick='fs(-2)' aria-label='Smaller text'>A-</button><button class=so onclick='fs(2)' aria-label='Larger text'>A+</button><button id=prevbtn class=so onclick='move(-1)' aria-label='Previous song'>◀</button><button id=nextbtn class=so onclick='move(1)' aria-label='Next song'>▶</button><button id=barprint onclick='printBook()' title='Print this songbook, one song per page' aria-label='Print songbook'>&#128424;</button><button id=morebtn class=more onclick='toggleMenu()' aria-label='More'>&#8943;</button></div>
-<div id=menu><button class=so onclick='toggleMenu(false);openSheet(curSec().id)'>&#128278;&nbsp;&nbsp;Add this song to a songbook</button><button id=menubook onclick='toggleMenu(false);printBook()' style='display:none'></button><button class=so onclick='toggleMenu(false);printSong()'>&#128424;&nbsp;&nbsp;Print this song (A4)</button><span id=ver onclick='location.replace(location.pathname+"?v="+Date.now())' title='Útgáfa – smelltu til að sækja nýjustu'>10.12 22:07</span></div>
+<div id=menu><button class=so onclick='toggleMenu(false);openSheet(curSec().id)'>&#128278;&nbsp;&nbsp;Add this song to a songbook</button><button id=menubook onclick='toggleMenu(false);printBook()' style='display:none'></button><button class=so onclick='toggleMenu(false);printSong()'>&#128424;&nbsp;&nbsp;Print this song (A4)</button><span id=ver onclick='location.replace(location.pathname+"?v="+Date.now())' title='Útgáfa – smelltu til að sækja nýjustu'>10.12 22:13</span></div>
 <div id=pdoc></div>
 <div id=pool><section class="song" id="empty"><h1>Empty songbook</h1><div class="lyrics">Open ☰ Songs, switch to “All songs” and tap ＋ on a song to add it here.</div></section></div>
 <div id=sheet><div id=sbox><h2 id=stitle>Add to songbook</h2><div id=slist></div><div id=snew><input id=sname placeholder='New songbook…' maxlength=40 autocomplete=off><button id=sadd>Create</button></div><button id=sdone>Cancel</button></div></div>
@@ -103,11 +103,15 @@ body>*:not(#pdoc){display:none!important}
 <script>
 // The lyrics ship inside this page and sw.js keeps the page for offline use. Songbooks (a name and
 // an ordered list of song ids) live in IndexedDB, see DB below. Font sizes stay in localStorage.
-// Songbook offered once per device as a ready-made example (in this order); deleting it is permanent.
-// Ids are the page's song ids: Kvöldið er fagurt, Sælir verða söngbræður, Violetta, Undir Svörtudröngum, Loch Lomond,
-// Rauði Riddarinn, Drykkjuvísa (Heillaskál), Þú álfu vorrar yngsta land, Sefur sól hjá Ægi, Brimlending, Hraustir menn,
-// Brennið þið vitar.
+// "Kakó tónleikar" was once added to every device as an example songbook. It is no longer offered, and a copy
+// still exactly as it was added is removed once (see boot); a copy someone changed is theirs and stays.
 const EXAMPLE={name:'Kakó tónleikar',ids:['s3', 's20', 's15', 's7', 's9', 's8', 's75', 's17', 's210', 's11', 's39', 's12']};
+// Fixed songbooks: shipped in this page, so everyone sees the same list in this order and it changes only
+// when the page does. They are never stored, edited, renamed or deleted on the device.
+// Jólarölt: Sveinar kátir syngið, Á jólunum er gleði og gaman, Jólasnjór, Hvít jól, Majones Jól,
+// It's Beginning to Look a Lot Like Christmas, Kemur heilög hátíð, Undir Svörtudröngum, Ég er kominn heim,
+// Hún hring minn ber, Jólasveinar einn og átta, Efemía, Suður um höfin.
+const FIXED=[{id:'fx-jolarolt',name:'Jólarölt',ids:['s21','s44','s143','s125','s271','s138','s148','s7','s14','s41','s272','s16','s229']}];
 const KEY_O='kk.order.2',KEY_F='kk.fs',KEY_B='kk.book',DEF=28;
 try{localStorage.removeItem('kk.order')}catch(e){}
 const deck=document.getElementById('deck'),pool=document.getElementById('pool'),emptySec=document.getElementById('empty');
@@ -119,6 +123,7 @@ let cur=0,sizes=load(KEY_F,{});
 let books=[],active='',inView=new Set(PRISTINE);   // active: songbook id, '' = All songs
 const book=id=>books.find(b=>b.id===id);
 const activeBook=()=>book(active);
+const editable=()=>{const b=activeBook();return !!b&&!b.fixed;};   // a songbook of your own is open
 
 function load(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch(e){return d}}
 function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
@@ -143,7 +148,7 @@ const DB=(()=>{
     setMeta:(k,v)=>tx('meta','readwrite',s=>s.put(v,k))
   };
 })();
-const persist=b=>DB.put(b).catch(()=>{});
+const persist=b=>b.fixed?Promise.resolve():DB.put(b).catch(()=>{});
 
 // cur is a POSITION in the deck (visible songs only); section ids are identity and never renumbered.
 function go(pos,smooth){
@@ -198,13 +203,13 @@ function applyView(anchor,keepOrder){
     list.appendChild(l);listDirty=false;
   }else listDirty=true;
   deck.appendChild(d);
-  search.placeholder=active?'Search to add songs to '+activeBook().name:'Search titles and lyrics';
-  editbtn.style.display=active?'':'none';
+  search.placeholder=editable()?'Search to add songs to '+activeBook().name:'Search titles and lyrics';
+  editbtn.style.display=editable()?'':'none';
   const canPrint=!!active&&ids.length>0;
   document.body.classList.toggle('canprint',canPrint);
   menubook.style.display=canPrint?'':'none';
   if(canPrint)menubook.textContent='\u{1F5A8}\u00A0\u00A0Print songbook: '+activeBook().name+' ('+ids.length+(ids.length===1?' song':' songs')+', one per page)';
-  if(!active&&list.classList.contains('edit'))toggleEdit(false);
+  if(!editable()&&list.classList.contains('edit'))toggleEdit(false);
   filterList();labelItems();renderShelf();refreshArrows();
   go(Math.max(0,ids.indexOf(anchor)),false);updateNav();
 }
@@ -219,7 +224,7 @@ function renderShelf(){
   shelf.textContent='';
   const mk=(label,id,cls)=>{const b=document.createElement('button');b.textContent=label;b.dataset.id=id;if(cls)b.className=cls;shelf.appendChild(b);};
   mk('All songs ('+PRISTINE.length+')','',active===''?'on':'');
-  books.forEach(b=>mk(b.name+' ('+b.ids.length+')',b.id,b.id===active?'on':''));
+  books.forEach(b=>mk((b.fixed?'\u{1F4CC} ':'')+b.name+' ('+b.ids.length+')',b.id,b.id===active?'on':''));
   mk('＋ New songbook','__new','new');
 }
 shelf.onclick=e=>{
@@ -241,7 +246,7 @@ function openForm(mode){
 }
 function closeForm(){bookform.classList.remove('show');}
 function newBook(name){
-  const k=name.trim().toLowerCase(),found=books.find(b=>b.name.toLowerCase()===k);
+  const k=name.trim().toLowerCase(),found=books.find(b=>!b.fixed&&b.name.toLowerCase()===k);
   if(found)return found;
   const b={id:'b'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:name.trim(),ids:[],created:Date.now()};
   books.push(b);persist(b);return b;
@@ -271,6 +276,7 @@ function openSheet(id){
   stitle.textContent='Add to songbook: '+document.getElementById(id).querySelector('h1').textContent;
   slist.textContent='';
   books.forEach(b=>{
+    if(b.fixed)return;
     const x=document.createElement('button'),on=b.ids.includes(id);
     x.textContent=(on?'✓ ':'＋ ')+b.name;x.dataset.id=b.id;if(on)x.className='in';slist.appendChild(x);
   });
@@ -329,7 +335,7 @@ function refreshArrows(){
 }
 function toggleEdit(force){
   const on=force===undefined?!list.classList.contains('edit'):force;
-  if(on&&!active)return;
+  if(on&&!editable())return;
   list.classList.toggle('edit',on);
   editbtn.textContent=on?'Done':'Edit';
   booktools.classList.toggle('show',on);
@@ -338,7 +344,7 @@ function toggleEdit(force){
   if(on){search.value='';filterList();}
 }
 function moveSong(it,d){
-  const b=activeBook();if(!b)return;
+  const b=activeBook();if(!b||b.fixed)return;
   const id='s'+it.dataset.i,i=b.ids.indexOf(id);
   if(d===0){b.ids.splice(i,1);persist(b);toast('Removed from '+b.name);applyView(curSec().id);return;}
   const j=i+d;if(i<0||j<0||j>=b.ids.length)return;
@@ -358,7 +364,7 @@ list.onclick=e=>{
   const add=e.target.closest('.add');
   if(add){
     const id='s'+add.closest('.item').dataset.i;
-    if(!active)openSheet(id);else if(inView.has(id))removeFromActive(id);else addToActive(id);
+    if(!editable())openSheet(id);else if(inView.has(id))removeFromActive(id);else addToActive(id);
     return;
   }
   if(list.classList.contains('edit'))return;
@@ -371,12 +377,12 @@ list.onclick=e=>{
 // Add to / remove from the open songbook straight from the list. Rows stay put while a search is typed,
 // so a run of adds does not shuffle under your finger; removing offers Undo.
 function addToActive(id){
-  const b=activeBook();if(!b||b.ids.includes(id))return;
+  const b=activeBook();if(!b||b.fixed||b.ids.includes(id))return;
   b.ids.push(id);persist(b);toast('Added to '+b.name);
   applyView(curSec().id,!!search.value.trim());
 }
 function removeFromActive(id){
-  const b=activeBook();if(!b)return;
+  const b=activeBook();if(!b||b.fixed)return;
   const at=b.ids.indexOf(id);if(at<0)return;
   b.ids.splice(at,1);persist(b);
   toast('Removed from '+b.name,()=>{if(!b.ids.includes(id)){b.ids.splice(Math.min(at,b.ids.length),0,id);persist(b);applyView(curSec().id,!!search.value.trim());}});
@@ -403,11 +409,11 @@ function filterList(){
     const mine=inView.has('s'+r.it.dataset.i);
     const inTitle=r.ft.includes(q)||fold(r.it.firstElementChild.textContent).includes(q);
     const hit=(q&&!inTitle)?r.fl.findIndex(l=>l.includes(q)):-1;
-    const ok=(mine||(active&&q))&&(!q||inTitle||hit>-1);
+    const ok=(mine||(editable()&&q))&&(!q||inTitle||hit>-1);
     r.it.style.display=ok?'block':'none';
     r.it.classList.toggle('out',!!active&&!mine);
     const a=r.it.querySelector('.add');
-    if(!active){a.textContent='＋';a.title='Add to songbook';a.className='add';}
+    if(!editable()){a.textContent='＋';a.title='Add to songbook';a.className='add';}
     else if(mine){a.textContent='✕';a.title='Remove from '+activeBook().name;a.className='add rm2';}
     else{a.textContent='＋ Add';a.title='Add to '+activeBook().name;a.className='add in2';}
     r.snip.textContent=hit>-1?r.lines[hit]:'';
@@ -496,15 +502,14 @@ async function boot(){
       }
     }catch(e){}
     try{
-      let done=true;
-      try{done=!!await DB.meta('exampleSeeded');}catch(e){done=false;}
-      if(!done){
-        if(!books.some(b=>b.name===EXAMPLE.name)){
-          const b=newBook(EXAMPLE.name);b.ids=EXAMPLE.ids.filter(id=>ALL.has(id));persist(b);
-        }
-        DB.setMeta('exampleSeeded',1).catch(()=>{});
+      if(!await DB.meta('exampleDropped')){
+        const def=EXAMPLE.ids.filter(id=>ALL.has(id));
+        const old=books.find(b=>b.name===EXAMPLE.name&&b.ids.length===def.length&&b.ids.every((id,i)=>id===def[i]));
+        if(old){books=books.filter(b=>b!==old);await DB.del(old.id);if(load(KEY_B,'')===old.id)save(KEY_B,'');}
+        await DB.setMeta('exampleDropped',1);
       }
     }catch(e){}
+    books=FIXED.map(f=>({id:f.id,name:f.name,created:0,fixed:true,ids:f.ids.filter(id=>ALL.has(id))})).concat(books);
     try{localStorage.removeItem(KEY_O)}catch(e){}
     active=book(load(KEY_B,''))?load(KEY_B,''):'';
   }finally{
